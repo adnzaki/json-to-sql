@@ -67,6 +67,7 @@ export const useSchemaStore = defineStore('schema', {
     hasBackupAvailable: false,
     autoSaveStatus: 'saved' as 'saved' | 'saving' | 'idle',
     notificationMessage: null as string | null,
+    notificationType: 'success' as 'success' | 'error',
   }),
 
   getters: {
@@ -258,13 +259,88 @@ export const useSchemaStore = defineStore('schema', {
       this.showNotification('Aplikasi telah direset ke template bawaan. Cadangan disimpan.');
     },
 
-    showNotification(msg: string) {
+    showNotification(msg: string, type: 'success' | 'error' = 'success') {
       this.notificationMessage = msg;
+      this.notificationType = type;
       setTimeout(() => {
         if (this.notificationMessage === msg) {
           this.notificationMessage = null;
         }
-      }, 4000);
+      }, 4500);
+    },
+
+    exportProgressBundle(): string {
+      const bundle = {
+        _format: 'schemacraft-progress',
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        data: {
+          rawJsonText: this.rawJsonText,
+          rootTableName: this.rootTableName,
+          optimizationOptions: this.optimizationOptions,
+          sqlOptions: this.sqlOptions,
+          tables: this.tables,
+          relations: this.relations,
+          activeTableId: this.activeTableId,
+          hasManualModifications: this.hasManualModifications,
+        },
+      };
+      return JSON.stringify(bundle, null, 2);
+    },
+
+    importProgressBundle(rawText: string): { ok: boolean; error?: string } {
+      try {
+        const parsed = JSON.parse(rawText);
+        if (!parsed || typeof parsed !== 'object') {
+          const error = 'File progress tidak valid (bukan format JSON object).';
+          this.showNotification(error, 'error');
+          return { ok: false, error };
+        }
+
+        const payload =
+          parsed._format === 'schemacraft-progress' && parsed.data
+            ? parsed.data
+            : Array.isArray(parsed.tables) && parsed.optimizationOptions && parsed.sqlOptions
+              ? parsed
+              : null;
+
+        if (!payload || !Array.isArray(payload.tables)) {
+          const error =
+            'File ini bukan file progress SchemaCraft. Gunakan tombol Upload File JSON di atas untuk data JSON biasa.';
+          this.showNotification(error, 'error');
+          return { ok: false, error };
+        }
+
+        // Auto-backup current progress if user already had edits
+        if (this.hasManualModifications && this.tables.length > 0) {
+          this.saveBackupSnapshot('Sebelum Impor Progress');
+        }
+
+        this.rawJsonText = typeof payload.rawJsonText === 'string' ? payload.rawJsonText : this.rawJsonText;
+        this.rootTableName = typeof payload.rootTableName === 'string' ? payload.rootTableName : this.rootTableName;
+        if (payload.optimizationOptions) {
+          this.optimizationOptions = { ...this.optimizationOptions, ...payload.optimizationOptions };
+        }
+        if (payload.sqlOptions) {
+          this.sqlOptions = { ...this.sqlOptions, ...payload.sqlOptions };
+        }
+        this.tables = payload.tables;
+        this.relations = Array.isArray(payload.relations) ? payload.relations : [];
+        this.activeTableId = payload.activeTableId || (this.tables[0]?.id ?? null);
+        this.hasManualModifications = payload.hasManualModifications ?? true;
+        this.parseError = null;
+
+        this.saveToStorage();
+        this.showNotification(
+          `Progress berhasil diimpor (${this.tables.length} tabel, ${this.relations.length} relasi). Siap dilanjutkan!`,
+          'success'
+        );
+        return { ok: true };
+      } catch (err: any) {
+        const error = `Gagal membaca file progress: ${err.message || 'JSON tidak valid'}`;
+        this.showNotification(error, 'error');
+        return { ok: false, error };
+      }
     },
 
     setJson(text: string) {

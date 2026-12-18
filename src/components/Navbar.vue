@@ -37,9 +37,15 @@ const handleRestoreBackup = () => {
     <!-- Notification Toast Banner if any -->
     <div
       v-if="schemaStore.notificationMessage"
-      class="bg-gradient-to-r from-indigo-600 via-cyan-600 to-indigo-600 text-white text-xs font-medium py-1.5 px-4 text-center shadow-md flex items-center justify-center gap-2 transition-all duration-300"
+      :class="[
+        'text-white text-xs font-medium py-1.5 px-4 text-center shadow-md flex items-center justify-center gap-2 transition-all duration-300',
+        schemaStore.notificationType === 'error'
+          ? 'bg-gradient-to-r from-rose-600 via-red-600 to-rose-600'
+          : 'bg-gradient-to-r from-indigo-600 via-cyan-600 to-indigo-600'
+      ]"
     >
-      <CheckCircle2 class="w-3.5 h-3.5 shrink-0" />
+      <AlertCircle v-if="schemaStore.notificationType === 'error'" class="w-3.5 h-3.5 shrink-0" />
+      <CheckCircle2 v-else class="w-3.5 h-3.5 shrink-0" />
       <span>{{ schemaStore.notificationMessage }}</span>
     </div>
 

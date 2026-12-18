@@ -26,6 +26,8 @@ import {
   RotateCcw,
   RefreshCw,
   HardDrive,
+  Download,
+  Upload,
 } from 'lucide-vue-next';
 
 const router = useRouter();
@@ -37,6 +39,7 @@ const isModalOpen = ref(false);
 const previewDataTab = ref<string | null>(null);
 
 const fileInputRef = ref<HTMLInputElement | null>(null);
+const progressImportInputRef = ref<HTMLInputElement | null>(null);
 const isDraggingFile = ref(false);
 const uploadedFileName = ref<string | null>(null);
 
@@ -102,6 +105,15 @@ const processUploadedFile = (file: File) => {
   const reader = new FileReader();
   reader.onload = (event) => {
     const text = event.target?.result as string;
+    try {
+      const parsed = JSON.parse(text);
+      if (parsed && parsed._format === 'schemacraft-progress') {
+        schemaStore.importProgressBundle(text);
+        return;
+      }
+    } catch {
+      // Let setJson handle invalid JSON errors normally
+    }
     schemaStore.setJson(text);
   };
   reader.readAsText(file);
@@ -136,6 +148,43 @@ const handleResetToDefault = () => {
   if (confirm('Reset skema ke template awal? Cadangan sesi kamu saat ini akan otomatis disimpan sehingga bisa dipulihkan kembali.')) {
     schemaStore.clearAndReset();
   }
+};
+
+const handleExportProgress = () => {
+  const jsonContent = schemaStore.exportProgressBundle();
+  const datePart = new Date().toISOString().slice(0, 10);
+  const safeName = (schemaStore.rootTableName || 'project').replace(/[^a-z0-9_-]/gi, '_');
+  const filename = `schemacraft-progress-${safeName}-${datePart}.json`;
+
+  const blob = new Blob([jsonContent], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+
+  schemaStore.showNotification(`File progress "${filename}" berhasil diunduh untuk dipindah ke perangkat lain.`);
+};
+
+const triggerImportProgress = () => {
+  progressImportInputRef.value?.click();
+};
+
+const handleImportProgressFile = (e: Event) => {
+  const input = e.target as HTMLInputElement;
+  const file = input.files?.[0];
+  if (!file) return;
+
+  const reader = new FileReader();
+  reader.onload = (event) => {
+    const text = event.target?.result as string;
+    schemaStore.importProgressBundle(text);
+  };
+  reader.readAsText(file);
+  input.value = '';
 };
 </script>
 
@@ -281,7 +330,37 @@ const handleResetToDefault = () => {
         </div>
       </div>
 
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
+        <input
+          ref="progressImportInputRef"
+          type="file"
+          accept=".json,application/json"
+          @change="handleImportProgressFile"
+          class="hidden"
+        />
+
+        <button
+          type="button"
+          @click="handleExportProgress"
+          class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-300 font-semibold transition cursor-pointer"
+          title="Unduh file progress (.json) untuk melanjutkan pekerjaan di perangkat lain"
+        >
+          <Download class="w-3.5 h-3.5 text-cyan-400" />
+          <span>Ekspor Progress</span>
+        </button>
+
+        <button
+          type="button"
+          @click="triggerImportProgress"
+          class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 font-semibold transition cursor-pointer"
+          title="Muat file progress (.json) dari perangkat lain"
+        >
+          <Upload class="w-3.5 h-3.5 text-emerald-400" />
+          <span>Impor Progress</span>
+        </button>
+
+        <div class="hidden sm:block w-px h-5 bg-slate-800 mx-0.5"></div>
+
         <button
           type="button"
           @click="handleManualSaveSnapshot"
