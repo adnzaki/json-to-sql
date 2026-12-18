@@ -137,7 +137,7 @@ const handleResetToDefault = () => {
           Database Designer & Builder <span class="bg-gradient-to-r from-cyan-400 via-indigo-300 to-purple-400 bg-clip-text text-transparent">MySQL & PostgreSQL</span>
         </h1>
         <p class="text-sm text-slate-300 mt-2 leading-relaxed">
-          Ubah data mentah JSON menjadi skema database relasional berkualitas tinggi. Modifikasi struktur tabel secara visual, aman tersimpan di LocalStorage tanpa khawatir reload.
+          Ubah data mentah JSON menjadi skema database relasional berkualitas tinggi. Modifikasi struktur tabel secara visual, aman tersimpan di LocalStorage.
         </p>
       </div>
 
