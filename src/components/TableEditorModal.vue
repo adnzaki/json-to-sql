@@ -148,6 +148,7 @@ const removeRelation = (relId: string) => {
         </div>
 
         <button
+          type="button"
           @click="emit('close')"
           class="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
         >
@@ -186,6 +187,7 @@ const removeRelation = (relId: string) => {
               Daftar Kolom ({{ table.columns.length }})
             </h3>
             <button
+              type="button"
               @click="handleAddNewColumn"
               class="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition cursor-pointer"
             >
@@ -290,6 +292,7 @@ const removeRelation = (relId: string) => {
 
               <div class="flex items-end">
                 <button
+                  type="button"
                   @click="handleAddRelation"
                   :disabled="!selectedFromCol || !selectedToTable"
                   class="w-full py-1.5 rounded bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white font-semibold text-xs transition cursor-pointer"
@@ -305,6 +308,7 @@ const removeRelation = (relId: string) => {
       <!-- Modal Footer -->
       <div class="px-6 py-3 bg-slate-800/40 border-t border-slate-800 flex justify-between items-center shrink-0">
         <button
+          type="button"
           @click="() => { schemaStore.deleteTable(table.id); emit('close'); }"
           class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-rose-500/30 text-rose-400 hover:bg-rose-500/10 text-xs font-medium transition cursor-pointer"
         >
@@ -313,6 +317,7 @@ const removeRelation = (relId: string) => {
         </button>
 
         <button
+          type="button"
           @click="emit('close')"
           class="flex items-center gap-1.5 px-5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shadow-md shadow-indigo-600/20 transition cursor-pointer"
         >

@@ -9,6 +9,10 @@ import {
   BookOpen,
   Layers,
   Sparkles,
+  Save,
+  RotateCcw,
+  CheckCircle2,
+  AlertCircle,
 } from 'lucide-vue-next';
 
 const route = useRoute();
@@ -20,10 +24,25 @@ const navItems = [
   { name: 'SQL & Export', path: '/sql', icon: Code2 },
   { name: 'Panduan Desain', path: '/guide', icon: BookOpen },
 ];
+
+const handleRestoreBackup = () => {
+  if (confirm('Pulihkan progress sebelumnya dari cadangan penyimpanan lokal?')) {
+    schemaStore.restoreBackupSnapshot();
+  }
+};
 </script>
 
 <template>
-  <header class="sticky top-0 z-40 w-full border-b border-slate-800/80 bg-slate-950/80 backdrop-blur-md">
+  <header class="sticky top-0 z-40 w-full border-b border-slate-800/80 bg-slate-950/90 backdrop-blur-md">
+    <!-- Notification Toast Banner if any -->
+    <div
+      v-if="schemaStore.notificationMessage"
+      class="bg-gradient-to-r from-indigo-600 via-cyan-600 to-indigo-600 text-white text-xs font-medium py-1.5 px-4 text-center shadow-md flex items-center justify-center gap-2 transition-all duration-300"
+    >
+      <CheckCircle2 class="w-3.5 h-3.5 shrink-0" />
+      <span>{{ schemaStore.notificationMessage }}</span>
+    </div>
+
     <div class="max-w-7xl mx-auto px-4 sm:px-6 flex items-center justify-between h-16">
       <!-- Brand -->
       <div class="flex items-center gap-3">
@@ -49,6 +68,7 @@ const navItems = [
         <!-- Dialect Switcher in Header -->
         <div class="hidden md:flex items-center gap-1 ml-4 p-1 bg-slate-900 border border-slate-800 rounded-lg text-xs">
           <button
+            type="button"
             @click="schemaStore.setDialect('mysql')"
             :class="[
               'px-2.5 py-1 rounded-md font-semibold transition cursor-pointer',
@@ -60,6 +80,7 @@ const navItems = [
             MySQL
           </button>
           <button
+            type="button"
             @click="schemaStore.setDialect('postgres')"
             :class="[
               'px-2.5 py-1 rounded-md font-semibold transition cursor-pointer',
@@ -91,14 +112,29 @@ const navItems = [
         </router-link>
       </nav>
 
-      <!-- Right Controls: Table Badge + PWA Install -->
-      <div class="flex items-center gap-2.5">
-        <div class="hidden lg:flex items-center gap-2 text-xs font-medium text-slate-400 bg-slate-900/80 px-2.5 py-1 rounded-lg border border-slate-800">
-          <Sparkles class="w-3 h-3 text-emerald-400" />
-          <span>{{ schemaStore.stats.tableCount }} Tabel</span>
-          <span class="text-slate-600">•</span>
-          <span>{{ schemaStore.stats.columnCount }} Kolom</span>
+      <!-- Right Controls: LocalStorage Status + Restore Button + Table Badge + PWA Install -->
+      <div class="flex items-center gap-2">
+        <!-- LocalStorage Auto-Save Status Pill -->
+        <div
+          v-if="schemaStore.lastSavedAt"
+          class="hidden xl:flex items-center gap-1.5 text-[11px] text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-1 rounded-lg"
+          :title="`Tersimpan otomatis di browser: ${schemaStore.formattedLastSaved}`"
+        >
+          <Save class="w-3 h-3" />
+          <span>Tersimpan ({{ schemaStore.formattedLastSaved }})</span>
         </div>
+
+        <!-- Quick Restore Button if backup available -->
+        <button
+          v-if="schemaStore.hasBackupAvailable"
+          type="button"
+          @click="handleRestoreBackup"
+          class="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-300 text-xs font-medium transition cursor-pointer"
+          title="Pulihkan progress struktur tabel sebelumnya"
+        >
+          <RotateCcw class="w-3 h-3 text-amber-400" />
+          <span>Pulihkan Cadangan</span>
+        </button>
 
         <PWAInstallButton />
       </div>

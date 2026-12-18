@@ -186,6 +186,7 @@ const toggleIndex = () => {
     <!-- Actions -->
     <div class="col-span-1 flex justify-end">
       <button
+        type="button"
         @click="emit('delete')"
         title="Hapus Kolom"
         class="p-1 rounded text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition cursor-pointer"

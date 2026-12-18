@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue';
+import { ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { useSchemaStore } from '../stores/schemaStore';
 import { samplePresets } from '../presets/sampleData';
@@ -22,12 +22,16 @@ import {
   CheckCircle2,
   Table as TableIcon,
   Layers,
+  Save,
+  RotateCcw,
+  RefreshCw,
+  HardDrive,
 } from 'lucide-vue-next';
 
 const router = useRouter();
 const schemaStore = useSchemaStore();
 
-const showSettings = ref(true);
+const showSettings = ref(false);
 const editingTableId = ref<string | null>(null);
 const isModalOpen = ref(false);
 const previewDataTab = ref<string | null>(null);
@@ -43,7 +47,7 @@ const handleAddNewTable = () => {
   const newTableId = crypto.randomUUID();
   schemaStore.addTable({
     id: newTableId,
-    name: `new_table_${schemaStore.tables.length + 1}`,
+    name: `tabel_baru_${schemaStore.tables.length + 1}`,
     columns: [
       {
         id: crypto.randomUUID(),
@@ -57,7 +61,7 @@ const handleAddNewTable = () => {
       },
       {
         id: crypto.randomUUID(),
-        name: 'title',
+        name: 'nama',
         dataType: 'VARCHAR',
         lengthOrPrecision: '255',
         isNullable: false,
@@ -102,6 +106,22 @@ const handleFileUpload = (e: Event) => {
   };
   reader.readAsText(file);
 };
+
+const handleManualSaveSnapshot = () => {
+  schemaStore.saveBackupSnapshot('Disimpan Pengguna');
+};
+
+const handleRestoreBackup = () => {
+  if (confirm('Apakah kamu yakin ingin memulihkan progress modifikasi dari cadangan sebelumnya? Perubahan saat ini akan digantikan.')) {
+    schemaStore.restoreBackupSnapshot();
+  }
+};
+
+const handleResetToDefault = () => {
+  if (confirm('Reset skema ke template awal? Cadangan sesi kamu saat ini akan otomatis disimpan sehingga bisa dipulihkan kembali.')) {
+    schemaStore.clearAndReset();
+  }
+};
 </script>
 
 <template>
@@ -111,19 +131,20 @@ const handleFileUpload = (e: Event) => {
       <div class="relative z-10 max-w-3xl">
         <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/10 border border-indigo-500/20 text-indigo-300 text-xs font-semibold mb-3">
           <Sparkles class="w-3.5 h-3.5 text-cyan-400" />
-          <span>Intelligent Schema Inference & Normalizer</span>
+          <span>Intelligent Schema Inference & Persistent Studio</span>
         </div>
         <h1 class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight leading-snug">
-          Konversi JSON ke Struktur Tabel <span class="bg-gradient-to-r from-cyan-400 via-indigo-300 to-purple-400 bg-clip-text text-transparent">MySQL & PostgreSQL</span>
+          Database Designer & Builder <span class="bg-gradient-to-r from-cyan-400 via-indigo-300 to-purple-400 bg-clip-text text-transparent">MySQL & PostgreSQL</span>
         </h1>
         <p class="text-sm text-slate-300 mt-2 leading-relaxed">
-          Ubah data mentah JSON menjadi skema database relasional berkualitas tinggi. Normalisasi 1NF & 3NF otomatis, deteksi tipe presisi, review visual sebelum ekspor SQL.
+          Ubah data mentah JSON menjadi skema database relasional berkualitas tinggi. Modifikasi struktur tabel secara visual, aman tersimpan di LocalStorage tanpa khawatir reload.
         </p>
       </div>
 
       <!-- Quick Action Buttons -->
       <div class="relative z-10 flex flex-wrap items-center gap-3 mt-5">
         <button
+          type="button"
           @click="showSettings = !showSettings"
           :class="[
             'flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition border cursor-pointer',
@@ -154,6 +175,59 @@ const handleFileUpload = (e: Event) => {
       </div>
     </div>
 
+    <!-- Persistent Storage & Recovery Bar -->
+    <div class="bg-slate-900/90 border border-slate-800/90 rounded-2xl p-3.5 shadow-lg flex flex-wrap items-center justify-between gap-3 text-xs">
+      <div class="flex items-center gap-2.5">
+        <div class="w-7 h-7 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400">
+          <HardDrive class="w-3.5 h-3.5" />
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="font-bold text-slate-200">LocalStorage Persistence</span>
+            <span v-if="schemaStore.hasManualModifications" class="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 font-semibold">
+              Modifikasi Manual Aktif
+            </span>
+          </div>
+          <p class="text-[11px] text-slate-400">
+            Perubahan kamu tersimpan otomatis di browser
+            <span v-if="schemaStore.lastSavedAt" class="text-slate-300 font-mono">• Terakhir: {{ schemaStore.formattedLastSaved }}</span>
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button
+          type="button"
+          @click="handleManualSaveSnapshot"
+          class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium transition cursor-pointer border border-slate-700"
+          title="Simpan cadangan snapshot struktur saat ini"
+        >
+          <Save class="w-3.5 h-3.5 text-indigo-400" />
+          <span>Simpan Cadangan</span>
+        </button>
+
+        <button
+          v-if="schemaStore.hasBackupAvailable"
+          type="button"
+          @click="handleRestoreBackup"
+          class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-300 font-semibold transition cursor-pointer"
+          title="Pulihkan progress struktur tabel yang tersimpan sebelumnya"
+        >
+          <RotateCcw class="w-3.5 h-3.5 text-amber-400" />
+          <span>Pulihkan Progress</span>
+        </button>
+
+        <button
+          type="button"
+          @click="handleResetToDefault"
+          class="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition cursor-pointer"
+          title="Reset ke template awal (cadangan otomatis disimpan)"
+        >
+          <RefreshCw class="w-3.5 h-3.5" />
+        </button>
+      </div>
+    </div>
+
     <!-- Optimization Panel (Collapsible) -->
     <div v-show="showSettings" class="transition-all duration-200">
       <OptimizationSettings />
@@ -173,7 +247,7 @@ const handleFileUpload = (e: Event) => {
 
             <!-- Presets Dropdown -->
             <div class="flex items-center gap-1.5">
-              <span class="text-[11px] text-slate-400">Contoh:</span>
+              <span class="text-[11px] text-slate-400">Preset:</span>
               <select
                 @change="(e) => schemaStore.loadPreset((e.target as HTMLSelectElement).value)"
                 class="bg-slate-950 border border-slate-700/80 rounded-lg px-2 py-1 text-xs text-slate-200 font-medium focus:outline-none focus:border-indigo-500 cursor-pointer"
@@ -195,7 +269,7 @@ const handleFileUpload = (e: Event) => {
               placeholder="orders"
               class="bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1 text-xs text-slate-200 font-mono w-36 focus:outline-none focus:border-indigo-500"
             />
-            <span class="text-[10px] text-slate-500 italic">(akar nama entitas)</span>
+            <span class="text-[10px] text-slate-500 italic">(nama dasar entitas)</span>
           </div>
 
           <!-- JSON Error Warning -->
@@ -231,6 +305,7 @@ const handleFileUpload = (e: Event) => {
                 class="hidden"
               />
               <button
+                type="button"
                 @click="triggerFileUpload"
                 class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 transition cursor-pointer"
                 title="Unggah file .json dari komputermu"
@@ -240,6 +315,7 @@ const handleFileUpload = (e: Event) => {
               </button>
 
               <button
+                type="button"
                 @click="handleFormatJson"
                 class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 transition cursor-pointer"
                 title="Format & Rapikan indentasi JSON"
@@ -250,8 +326,10 @@ const handleFileUpload = (e: Event) => {
             </div>
 
             <button
+              type="button"
               @click="schemaStore.runConversion"
               class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold transition cursor-pointer shadow-sm"
+              title="Parse ulang JSON dan regenerasi tabel"
             >
               Parse Ulang
             </button>
@@ -267,12 +345,18 @@ const handleFileUpload = (e: Event) => {
             <div class="flex items-center gap-2">
               <Layers class="w-4 h-4 text-indigo-400" />
               <div>
-                <h2 class="text-sm font-bold text-white">Review Struktur Tabel Hasil Konversi</h2>
-                <p class="text-[11px] text-slate-400">Tinjau, sesuaikan kolom & relasi sebelum membuat skrip SQL</p>
+                <div class="flex items-center gap-2">
+                  <h2 class="text-sm font-bold text-white">Review Struktur Tabel</h2>
+                  <span v-if="schemaStore.hasManualModifications" class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-semibold border border-emerald-500/30">
+                    Tersimpan
+                  </span>
+                </div>
+                <p class="text-[11px] text-slate-400">Semua perubahan kolom dan relasi tersimpan otomatis</p>
               </div>
             </div>
 
             <button
+              type="button"
               @click="handleAddNewTable"
               class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600/30 hover:bg-indigo-600/50 border border-indigo-500/40 text-indigo-200 text-xs font-semibold transition cursor-pointer"
             >
@@ -319,6 +403,7 @@ const handleFileUpload = (e: Event) => {
                 <!-- Actions -->
                 <div class="flex items-center gap-1.5">
                   <button
+                    type="button"
                     @click="previewDataTab = previewDataTab === table.id ? null : table.id"
                     :class="[
                       'flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium transition cursor-pointer border',
@@ -333,6 +418,7 @@ const handleFileUpload = (e: Event) => {
                   </button>
 
                   <button
+                    type="button"
                     @click="openTableEditor(table.id)"
                     class="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition cursor-pointer shadow-xs"
                     title="Edit nama tabel, tambah/hapus kolom, atur kunci"
@@ -342,6 +428,7 @@ const handleFileUpload = (e: Event) => {
                   </button>
 
                   <button
+                    type="button"
                     @click="schemaStore.deleteTable(table.id)"
                     class="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition cursor-pointer"
                     title="Hapus tabel ini"
@@ -408,7 +495,7 @@ const handleFileUpload = (e: Event) => {
           <div class="mt-4 pt-4 border-t border-slate-800 flex items-center justify-between text-xs text-slate-400">
             <div class="flex items-center gap-2">
               <CheckCircle2 class="w-4 h-4 text-emerald-400" />
-              <span>Struktur siap diekspor menjadi skrip SQL</span>
+              <span>Struktur tersimpan dan siap diekspor</span>
             </div>
 
             <router-link

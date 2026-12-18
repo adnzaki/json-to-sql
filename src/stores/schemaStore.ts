@@ -18,6 +18,9 @@ import { generateSqlScript } from '../utils/sqlGenerator';
 
 const initialDefaultPreset = samplePresets[0];
 
+const STORAGE_CURRENT_KEY = 'schemacraft_current_state_v1';
+const STORAGE_BACKUP_KEY = 'schemacraft_backup_snapshot_v1';
+
 export const useSchemaStore = defineStore('schema', {
   state: () => ({
     rawJsonText: JSON.stringify(initialDefaultPreset.data, null, 2),
@@ -57,6 +60,13 @@ export const useSchemaStore = defineStore('schema', {
     tables: [] as TableDefinition[],
     relations: [] as ForeignKeyRelation[],
     activeTableId: null as string | null,
+
+    // Persistence & Recovery State
+    lastSavedAt: null as string | null,
+    hasManualModifications: false,
+    hasBackupAvailable: false,
+    autoSaveStatus: 'saved' as 'saved' | 'saving' | 'idle',
+    notificationMessage: null as string | null,
   }),
 
   getters: {
@@ -91,13 +101,170 @@ export const useSchemaStore = defineStore('schema', {
         rowCount: totalRows,
       };
     },
+
+    formattedLastSaved(state): string {
+      if (!state.lastSavedAt) return '';
+      try {
+        const d = new Date(state.lastSavedAt);
+        return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      } catch {
+        return '';
+      }
+    },
   },
 
   actions: {
     init() {
-      if (this.tables.length === 0) {
+      // Check backup availability in localStorage
+      this.checkBackupAvailable();
+
+      // Attempt to restore saved state from LocalStorage
+      const restored = this.loadFromStorage();
+      if (!restored) {
+        // If no saved state exists, run initial default conversion
         this.runConversion();
       }
+    },
+
+    saveToStorage() {
+      try {
+        this.autoSaveStatus = 'saving';
+        const payload = {
+          rawJsonText: this.rawJsonText,
+          rootTableName: this.rootTableName,
+          optimizationOptions: this.optimizationOptions,
+          sqlOptions: this.sqlOptions,
+          tables: this.tables,
+          relations: this.relations,
+          activeTableId: this.activeTableId,
+          hasManualModifications: this.hasManualModifications,
+          lastSavedAt: new Date().toISOString(),
+        };
+        localStorage.setItem(STORAGE_CURRENT_KEY, JSON.stringify(payload));
+        this.lastSavedAt = payload.lastSavedAt;
+        this.autoSaveStatus = 'saved';
+      } catch (e) {
+        console.warn('LocalStorage save failed:', e);
+        this.autoSaveStatus = 'idle';
+      }
+    },
+
+    loadFromStorage(): boolean {
+      try {
+        const raw = localStorage.getItem(STORAGE_CURRENT_KEY);
+        if (!raw) return false;
+
+        const data = JSON.parse(raw);
+        if (!data || !Array.isArray(data.tables) || data.tables.length === 0) {
+          return false;
+        }
+
+        this.rawJsonText = data.rawJsonText || this.rawJsonText;
+        this.rootTableName = data.rootTableName || this.rootTableName;
+        if (data.optimizationOptions) this.optimizationOptions = { ...this.optimizationOptions, ...data.optimizationOptions };
+        if (data.sqlOptions) this.sqlOptions = { ...this.sqlOptions, ...data.sqlOptions };
+        this.tables = data.tables;
+        this.relations = data.relations || [];
+        this.activeTableId = data.activeTableId || (this.tables[0]?.id ?? null);
+        this.hasManualModifications = !!data.hasManualModifications;
+        this.lastSavedAt = data.lastSavedAt || null;
+
+        this.showNotification('Progress modifikasi terakhir berhasil dipulihkan dari penyimpanan lokal.');
+        return true;
+      } catch (e) {
+        console.warn('LocalStorage load failed:', e);
+        return false;
+      }
+    },
+
+    saveBackupSnapshot(reason: string = 'Snapshot Manual') {
+      try {
+        const payload = {
+          rawJsonText: this.rawJsonText,
+          rootTableName: this.rootTableName,
+          optimizationOptions: this.optimizationOptions,
+          sqlOptions: this.sqlOptions,
+          tables: this.tables,
+          relations: this.relations,
+          activeTableId: this.activeTableId,
+          hasManualModifications: this.hasManualModifications,
+          savedAt: new Date().toISOString(),
+          reason,
+        };
+        localStorage.setItem(STORAGE_BACKUP_KEY, JSON.stringify(payload));
+        this.hasBackupAvailable = true;
+        this.showNotification(`Cadangan progress tersimpan (${reason}).`);
+      } catch (e) {
+        console.warn('Failed to save backup snapshot:', e);
+      }
+    },
+
+    restoreBackupSnapshot(): boolean {
+      try {
+        const raw = localStorage.getItem(STORAGE_BACKUP_KEY);
+        if (!raw) {
+          this.showNotification('Tidak ada data cadangan yang ditemukan.');
+          return false;
+        }
+
+        const data = JSON.parse(raw);
+        if (!data || !Array.isArray(data.tables)) {
+          this.showNotification('Format data cadangan tidak valid.');
+          return false;
+        }
+
+        this.rawJsonText = data.rawJsonText || this.rawJsonText;
+        this.rootTableName = data.rootTableName || this.rootTableName;
+        if (data.optimizationOptions) this.optimizationOptions = { ...this.optimizationOptions, ...data.optimizationOptions };
+        if (data.sqlOptions) this.sqlOptions = { ...this.sqlOptions, ...data.sqlOptions };
+        this.tables = data.tables;
+        this.relations = data.relations || [];
+        this.activeTableId = data.activeTableId || (this.tables[0]?.id ?? null);
+        this.hasManualModifications = true;
+        this.lastSavedAt = new Date().toISOString();
+
+        this.saveToStorage();
+        this.showNotification(`Progress berhasil dipulihkan dari cadangan (${data.reason || 'Sesi Sebelumnya'}).`);
+        return true;
+      } catch (e) {
+        console.warn('Failed to restore backup snapshot:', e);
+        return false;
+      }
+    },
+
+    checkBackupAvailable() {
+      try {
+        const raw = localStorage.getItem(STORAGE_BACKUP_KEY);
+        this.hasBackupAvailable = !!raw;
+      } catch {
+        this.hasBackupAvailable = false;
+      }
+    },
+
+    clearAndReset() {
+      // Save current as backup before resetting
+      if (this.tables.length > 0) {
+        this.saveBackupSnapshot('Sebelum Reset ke Awal');
+      }
+
+      try {
+        localStorage.removeItem(STORAGE_CURRENT_KEY);
+      } catch {}
+
+      this.hasManualModifications = false;
+      this.rawJsonText = JSON.stringify(initialDefaultPreset.data, null, 2);
+      this.rootTableName = 'orders';
+      this.runConversion();
+      this.showNotification('Aplikasi telah direset ke template bawaan. Cadangan disimpan.');
+    },
+
+    showNotification(msg: string) {
+      this.notificationMessage = msg;
+      setTimeout(() => {
+        if (this.notificationMessage === msg) {
+          this.notificationMessage = null;
+        }
+      }, 4000);
     },
 
     setJson(text: string) {
@@ -106,8 +273,14 @@ export const useSchemaStore = defineStore('schema', {
     },
 
     loadPreset(presetId: string) {
+      // Save backup snapshot before switching preset if user had manual edits
+      if (this.hasManualModifications && this.tables.length > 0) {
+        this.saveBackupSnapshot('Sebelum Ganti Preset');
+      }
+
       const preset = samplePresets.find((p) => p.id === presetId);
       if (preset) {
+        this.hasManualModifications = false;
         this.rawJsonText = JSON.stringify(preset.data, null, 2);
         this.rootTableName = preset.id === 'ecommerce_order' ? 'orders' : preset.id === 'blog_and_comments' ? 'posts' : preset.id === 'saas_tenants' ? 'tenants' : 'devices';
         this.runConversion();
@@ -116,6 +289,7 @@ export const useSchemaStore = defineStore('schema', {
 
     setDialect(dialect: SqlDialect) {
       this.sqlOptions.dialect = dialect;
+      this.saveToStorage();
     },
 
     validateAndConvert() {
@@ -132,6 +306,11 @@ export const useSchemaStore = defineStore('schema', {
     },
 
     runConversion() {
+      // If user had manual modifications, backup before overwriting!
+      if (this.hasManualModifications && this.tables.length > 0) {
+        this.saveBackupSnapshot('Sebelum Parse Ulang');
+      }
+
       try {
         this.isAnalyzing = true;
         this.parseError = null;
@@ -146,10 +325,13 @@ export const useSchemaStore = defineStore('schema', {
 
         this.tables = result.tables;
         this.relations = result.relations;
+        this.hasManualModifications = false;
 
         if (this.tables.length > 0 && !this.activeTableId) {
           this.activeTableId = this.tables[0].id;
         }
+
+        this.saveToStorage();
       } catch (err: any) {
         this.parseError = `Gagal memproses JSON: ${err.message}`;
       } finally {
@@ -161,6 +343,8 @@ export const useSchemaStore = defineStore('schema', {
       const idx = this.tables.findIndex((t) => t.id === tableId);
       if (idx !== -1) {
         this.tables[idx] = { ...this.tables[idx], ...updates };
+        this.hasManualModifications = true;
+        this.saveToStorage();
       }
     },
 
@@ -177,11 +361,15 @@ export const useSchemaStore = defineStore('schema', {
       if (this.activeTableId === tableId) {
         this.activeTableId = this.tables[0]?.id || null;
       }
+      this.hasManualModifications = true;
+      this.saveToStorage();
     },
 
     addTable(newTable: TableDefinition) {
       this.tables.push(newTable);
       this.activeTableId = newTable.id;
+      this.hasManualModifications = true;
+      this.saveToStorage();
     },
 
     updateColumn(tableId: string, columnId: string, updates: Partial<ColumnDefinition>) {
@@ -190,8 +378,9 @@ export const useSchemaStore = defineStore('schema', {
 
       const colIdx = table.columns.findIndex((c) => c.id === columnId);
       if (colIdx !== -1) {
-        // If changing to primary key, ensure other PKs in same table are handled if needed
         table.columns[colIdx] = { ...table.columns[colIdx], ...updates };
+        this.hasManualModifications = true;
+        this.saveToStorage();
       }
     },
 
@@ -199,6 +388,8 @@ export const useSchemaStore = defineStore('schema', {
       const table = this.tables.find((t) => t.id === tableId);
       if (table) {
         table.columns.push(column);
+        this.hasManualModifications = true;
+        this.saveToStorage();
       }
     },
 
@@ -208,7 +399,6 @@ export const useSchemaStore = defineStore('schema', {
 
       const col = table.columns.find((c) => c.id === columnId);
       if (col) {
-        // Remove relations attached to this column
         this.relations = this.relations.filter(
           (r) =>
             !(
@@ -219,17 +409,33 @@ export const useSchemaStore = defineStore('schema', {
       }
 
       table.columns = table.columns.filter((c) => c.id !== columnId);
+      this.hasManualModifications = true;
+      this.saveToStorage();
+    },
+
+    addRelation(relation: ForeignKeyRelation) {
+      this.relations.push(relation);
+      this.hasManualModifications = true;
+      this.saveToStorage();
+    },
+
+    deleteRelation(relationId: string) {
+      this.relations = this.relations.filter((r) => r.id !== relationId);
+      this.hasManualModifications = true;
+      this.saveToStorage();
     },
 
     updatePosition(tableId: string, x: number, y: number) {
       const table = this.tables.find((t) => t.id === tableId);
       if (table) {
         table.position = { x, y };
+        this.saveToStorage();
       }
     },
 
     toggleIncludeData() {
       this.sqlOptions.includeData = !this.sqlOptions.includeData;
+      this.saveToStorage();
     },
   },
 });

@@ -5,11 +5,11 @@ import router from './router';
 import './index.css';
 import { registerSW } from 'virtual:pwa-register';
 
-// Register PWA service worker for full offline support
+// Register PWA service worker with manual prompt mode (prevents spontaneous app reloads)
 registerSW({
-  immediate: true,
+  immediate: false,
   onNeedRefresh() {
-    console.log('New content available, ready to refresh');
+    console.log('SchemaCraft update available in background (no auto-reload)');
   },
   onOfflineReady() {
     console.log('SchemaCraft is ready to work offline');
