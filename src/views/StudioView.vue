@@ -37,6 +37,8 @@ const isModalOpen = ref(false);
 const previewDataTab = ref<string | null>(null);
 
 const fileInputRef = ref<HTMLInputElement | null>(null);
+const isDraggingFile = ref(false);
+const uploadedFileName = ref<string | null>(null);
 
 const openTableEditor = (tableId: string) => {
   editingTableId.value = tableId;
@@ -95,16 +97,29 @@ const triggerFileUpload = () => {
   fileInputRef.value?.click();
 };
 
-const handleFileUpload = (e: Event) => {
-  const file = (e.target as HTMLInputElement).files?.[0];
-  if (!file) return;
-
+const processUploadedFile = (file: File) => {
+  uploadedFileName.value = file.name;
   const reader = new FileReader();
   reader.onload = (event) => {
     const text = event.target?.result as string;
     schemaStore.setJson(text);
   };
   reader.readAsText(file);
+};
+
+const handleFileUpload = (e: Event) => {
+  const input = e.target as HTMLInputElement;
+  const file = input.files?.[0];
+  if (!file) return;
+  processUploadedFile(file);
+  input.value = '';
+};
+
+const handleFileDrop = (e: DragEvent) => {
+  isDraggingFile.value = false;
+  const file = e.dataTransfer?.files?.[0];
+  if (!file) return;
+  processUploadedFile(file);
 };
 
 const handleManualSaveSnapshot = () => {
@@ -126,52 +141,123 @@ const handleResetToDefault = () => {
 
 <template>
   <div class="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
-    <!-- Top Hero Banner -->
+    <!-- Top Hero Banner + Prominent Full-Width Upload JSON Section -->
     <div class="relative overflow-hidden rounded-3xl bg-gradient-to-r from-slate-900 via-indigo-950/60 to-slate-900 border border-slate-800 p-6 sm:p-8 shadow-2xl">
-      <div class="relative z-10 max-w-3xl">
-        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/10 border border-indigo-500/20 text-indigo-300 text-xs font-semibold mb-3">
-          <Sparkles class="w-3.5 h-3.5 text-cyan-400" />
-          <span>Intelligent Schema Inference & Persistent Studio</span>
+      <div class="relative z-10 space-y-5">
+        <!-- Hero Info -->
+        <div class="max-w-3xl">
+          <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/10 border border-indigo-500/20 text-indigo-300 text-xs font-semibold mb-3">
+            <Sparkles class="w-3.5 h-3.5 text-cyan-400" />
+            <span>Intelligent Schema Inference & Persistent Studio</span>
+          </div>
+          <h1 class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight leading-snug">
+            Database Designer & Builder <span class="bg-gradient-to-r from-cyan-400 via-indigo-300 to-purple-400 bg-clip-text text-transparent">MySQL & PostgreSQL</span>
+          </h1>
+          <p class="text-sm text-slate-300 mt-2 leading-relaxed">
+            Ubah data mentah JSON menjadi skema database relasional berkualitas tinggi. Modifikasi struktur tabel secara visual, aman tersimpan di LocalStorage.
+          </p>
         </div>
-        <h1 class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight leading-snug">
-          Database Designer & Builder <span class="bg-gradient-to-r from-cyan-400 via-indigo-300 to-purple-400 bg-clip-text text-transparent">MySQL & PostgreSQL</span>
-        </h1>
-        <p class="text-sm text-slate-300 mt-2 leading-relaxed">
-          Ubah data mentah JSON menjadi skema database relasional berkualitas tinggi. Modifikasi struktur tabel secara visual, aman tersimpan di LocalStorage.
-        </p>
-      </div>
 
-      <!-- Quick Action Buttons -->
-      <div class="relative z-10 flex flex-wrap items-center gap-3 mt-5">
-        <button
-          type="button"
-          @click="showSettings = !showSettings"
-          :class="[
-            'flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition border cursor-pointer',
-            showSettings
-              ? 'bg-indigo-600/30 text-indigo-200 border-indigo-500/40'
-              : 'bg-slate-800/80 text-slate-300 border-slate-700 hover:bg-slate-700'
-          ]"
-        >
-          <Sliders class="w-3.5 h-3.5 text-indigo-400" />
-          <span>{{ showSettings ? 'Sembunyikan Pengaturan' : 'Aturan Optimasi & Normalisasi' }}</span>
-        </button>
+        <!-- Full-Width Prominent Upload JSON Card / Dropzone -->
+        <div class="w-full">
+          <input
+            ref="fileInputRef"
+            type="file"
+            accept=".json,application/json"
+            @change="handleFileUpload"
+            class="hidden"
+          />
+          <div
+            @click="triggerFileUpload"
+            @dragover.prevent="isDraggingFile = true"
+            @dragleave.prevent="isDraggingFile = false"
+            @drop.prevent="handleFileDrop"
+            role="button"
+            tabindex="0"
+            @keydown.enter.prevent="triggerFileUpload"
+            @keydown.space.prevent="triggerFileUpload"
+            :class="[
+              'group relative w-full rounded-2xl border-2 border-dashed p-5 sm:px-6 sm:py-5 transition-all cursor-pointer select-none flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-left shadow-xl',
+              isDraggingFile
+                ? 'border-amber-400 bg-amber-500/15 scale-[1.005] shadow-amber-500/25'
+                : 'border-amber-400/60 bg-slate-950/80 hover:bg-slate-900/95 hover:border-amber-400 shadow-amber-500/10'
+            ]"
+          >
+            <div class="flex flex-col sm:flex-row items-center gap-4">
+              <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-amber-400 via-orange-400 to-rose-400 p-0.5 shadow-lg shadow-amber-500/25 group-hover:scale-105 transition shrink-0">
+                <div class="w-full h-full bg-slate-950 rounded-[14px] flex items-center justify-center">
+                  <UploadCloud class="w-6 h-6 text-amber-400" />
+                </div>
+              </div>
 
-        <router-link
-          to="/erd"
-          class="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold transition"
-        >
-          <Eye class="w-3.5 h-3.5 text-cyan-400" />
-          <span>Lihat Visual ERD</span>
-        </router-link>
+              <div>
+                <div class="flex items-center justify-center sm:justify-start gap-2">
+                  <h2 class="text-sm sm:text-base font-extrabold text-white tracking-tight">
+                    Upload File JSON
+                  </h2>
+                  <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40">
+                    .JSON
+                  </span>
+                  <span v-if="uploadedFileName" class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[11px] font-mono">
+                    <FileJson class="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                    <span class="truncate max-w-[220px]">{{ uploadedFileName }}</span>
+                  </span>
+                </div>
 
-        <router-link
-          to="/sql"
-          class="flex items-center gap-1.5 px-4.5 py-2 rounded-xl bg-gradient-to-r from-indigo-500 to-cyan-500 hover:from-indigo-600 hover:to-cyan-600 text-white text-xs font-bold shadow-lg shadow-indigo-500/25 transition ml-auto"
-        >
-          <span>Generate SQL Script</span>
-          <ArrowRight class="w-4 h-4" />
-        </router-link>
+                <p class="text-xs text-slate-300 mt-1">
+                  Klik atau seret & lepas file JSON ke area ini untuk konversi struktur tabel secara otomatis
+                </p>
+
+                <div v-if="uploadedFileName" class="mt-2 sm:hidden inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[11px] font-mono">
+                  <FileJson class="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  <span class="truncate max-w-[220px]">{{ uploadedFileName }}</span>
+                </div>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              @click.stop="triggerFileUpload"
+              class="w-full sm:w-auto shrink-0 inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-slate-950 text-xs font-extrabold shadow-lg shadow-amber-500/25 transition cursor-pointer"
+            >
+              <UploadCloud class="w-4 h-4" />
+              <span>Pilih File .JSON Sekarang</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Quick Action Buttons (Full-width stacked on mobile, side-by-side on sm+) -->
+        <div class="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5">
+          <button
+            type="button"
+            @click="showSettings = !showSettings"
+            :class="[
+              'w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 rounded-xl text-xs font-semibold transition border cursor-pointer',
+              showSettings
+                ? 'bg-indigo-600/30 text-indigo-200 border-indigo-500/40'
+                : 'bg-slate-800/80 text-slate-300 border-slate-700 hover:bg-slate-700'
+            ]"
+          >
+            <Sliders class="w-3.5 h-3.5 text-indigo-400" />
+            <span>{{ showSettings ? 'Sembunyikan Pengaturan' : 'Aturan Optimasi & Normalisasi' }}</span>
+          </button>
+
+          <router-link
+            to="/erd"
+            class="w-full sm:w-auto flex items-center justify-center gap-1.5 px-4 py-2.5 sm:py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold transition"
+          >
+            <Eye class="w-3.5 h-3.5 text-cyan-400" />
+            <span>Lihat Visual ERD</span>
+          </router-link>
+
+          <router-link
+            to="/sql"
+            class="w-full sm:w-auto sm:ml-auto flex items-center justify-center gap-1.5 px-5 py-2.5 sm:py-2 rounded-xl bg-gradient-to-r from-indigo-500 to-cyan-500 hover:from-indigo-600 hover:to-cyan-600 text-white text-xs font-bold shadow-lg shadow-indigo-500/25 transition"
+          >
+            <span>Generate SQL Script</span>
+            <ArrowRight class="w-4 h-4" />
+          </router-link>
+        </div>
       </div>
     </div>
 
@@ -296,34 +382,15 @@ const handleResetToDefault = () => {
 
           <!-- Action bar under JSON -->
           <div class="flex items-center justify-between pt-3 border-t border-slate-800 mt-3 text-xs">
-            <div class="flex items-center gap-2">
-              <input
-                ref="fileInputRef"
-                type="file"
-                accept=".json,application/json"
-                @change="handleFileUpload"
-                class="hidden"
-              />
-              <button
-                type="button"
-                @click="triggerFileUpload"
-                class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 transition cursor-pointer"
-                title="Unggah file .json dari komputermu"
-              >
-                <UploadCloud class="w-3.5 h-3.5 text-cyan-400" />
-                <span>Upload .JSON</span>
-              </button>
-
-              <button
-                type="button"
-                @click="handleFormatJson"
-                class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 transition cursor-pointer"
-                title="Format & Rapikan indentasi JSON"
-              >
-                <Code2 class="w-3.5 h-3.5 text-indigo-400" />
-                <span>Rapikan</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              @click="handleFormatJson"
+              class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 transition cursor-pointer"
+              title="Format & Rapikan indentasi JSON"
+            >
+              <Code2 class="w-3.5 h-3.5 text-indigo-400" />
+              <span>Rapikan</span>
+            </button>
 
             <button
               type="button"
